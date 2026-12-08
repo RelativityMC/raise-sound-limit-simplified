@@ -86,18 +86,11 @@ public abstract class MixinSoundManager implements SoundManagerDuck {
                 return;
             }
 
-            WeightedSoundSet soundSet = sound.getSoundSet((SoundManager) (Object) this);
-            Identifier identifier = sound.getId();
-            if (soundSet == null) {
+            if (!sound.getSoundSet((SoundManager) (Object) this)) {
+                Identifier identifier = sound.getId();
                 if (rsls$unknownSounds.add(identifier)) {
                     LOGGER.warn("Unable to play unknown soundEvent:  {}", identifier);
                 }
-                cir.setReturnValue(SoundSystem.PlayResult.NOT_STARTED);
-                return;
-            }
-
-            Sound sound2 = sound.getSound();
-            if (sound2 == SoundManager.INTENTIONALLY_EMPTY_SOUND || sound2 == SoundManager.MISSING_SOUND) {
                 cir.setReturnValue(SoundSystem.PlayResult.NOT_STARTED);
                 return;
             }
