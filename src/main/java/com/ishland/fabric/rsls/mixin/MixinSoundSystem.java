@@ -4,10 +4,8 @@ import com.ishland.fabric.rsls.common.ListFromSortedSet;
 import com.ishland.fabric.rsls.common.SoundSystemDuck;
 import com.ishland.fabric.rsls.mixin.access.IThreadExecutor;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
@@ -17,6 +15,7 @@ import net.minecraft.client.sound.SoundExecutor;
 import net.minecraft.client.sound.SoundInstance;
 import net.minecraft.client.sound.SoundSystem;
 import net.minecraft.client.sound.TickableSoundInstance;
+import net.minecraft.gui.hud.debug.FactBuilder;
 import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -113,13 +112,11 @@ public abstract class MixinSoundSystem implements SoundSystemDuck {
         this.rsls$droppedSoundsPerf.set(0);
     }
 
-    @ModifyReturnValue(method = "getDebugString", at = @At("RETURN"))
-    private String appendDebugString(String original) {
+    @Inject(method = "addDebugFact", at = @At("RETURN"))
+    private void appendDebugString(FactBuilder factBuilder, CallbackInfo ci) {
         final long dropped = this.rsls$droppedSoundsPerf.get();
         if (dropped != 0) {
-            return original + String.format(" (%d dropped)", dropped);
-        } else {
-            return original;
+            factBuilder.text(" (").value(dropped).text(" dropped)");
         }
     }
 

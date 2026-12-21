@@ -1,5 +1,7 @@
 package com.ishland.fabric.rsls.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.hud.SubtitlesHud;
 import net.minecraft.client.sound.SoundInstance;
@@ -7,22 +9,18 @@ import net.minecraft.client.sound.WeightedSoundSet;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(SubtitlesHud.class)
 public abstract class MixinSubtitlesHud_1_20_3 {
 
     @Shadow @Final private MinecraftClient client;
 
-    @Shadow public abstract void onSoundPlayed(SoundInstance sound, WeightedSoundSet soundSet, float range);
-
-    @Inject(method = "onSoundPlayed", at = @At("HEAD"), cancellable = true)
-    private void onSoundPlayedHandler(SoundInstance sound, WeightedSoundSet soundSet, float range, CallbackInfo ci) {
+    @WrapMethod(method = "onSoundPlayed")
+    private void onSoundPlayedHandler(SoundInstance sound, WeightedSoundSet soundEvent, float range, boolean soundEngineLoaded, Operation<Void> original) {
         if (!this.client.isOnThread()) {
-            ci.cancel();
-            this.client.execute(() -> this.onSoundPlayed(sound, soundSet, range));
+            this.client.execute(() -> original.call(sound, soundEvent, range, soundEngineLoaded));
+        } else {
+            original.call(sound, soundEvent, range, soundEngineLoaded);
         }
     }
 
