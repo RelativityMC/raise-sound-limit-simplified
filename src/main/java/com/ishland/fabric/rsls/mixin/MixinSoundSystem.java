@@ -1,9 +1,9 @@
 package com.ishland.fabric.rsls.mixin;
 
+import com.ishland.fabric.rsls.common.CancellableSoundTask;
 import com.ishland.fabric.rsls.common.ListFromSortedSet;
 import com.ishland.fabric.rsls.common.SoundSystemDuck;
 import com.ishland.fabric.rsls.mixin.access.IThreadExecutor;
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -31,6 +31,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -93,17 +94,20 @@ public abstract class MixinSoundSystem implements SoundSystemDuck {
     public void rsls$schedulePlay(SoundInstance instance) {
         long scheduleTime = System.nanoTime();
         this.rsls$pendingSounds.add(instance);
-        this.taskQueue.execute(() -> {
-            if (!this.started) {
-                return;
+        this.taskQueue.execute(CancellableSoundTask.of(() -> {
+            try {
+                if (!this.started) {
+                    return;
+                }
+                if (System.nanoTime() - scheduleTime < 1_000_000_000L) { // 1 second
+                    this.rsls$playInternal0(instance);
+                } else {
+                    this.rsls$droppedSoundsPerf.incrementAndGet();
+                }
+            } finally {
+                this.rsls$pendingSounds.remove(instance);
             }
-            this.rsls$pendingSounds.remove(instance);
-            if (System.nanoTime() - scheduleTime < 1_000_000_000L) { // 1 second
-                this.rsls$playInternal0(instance);
-            } else {
-                this.rsls$droppedSoundsPerf.incrementAndGet();
-            }
-        });
+        }, () -> this.rsls$pendingSounds.remove(instance)));
     }
 
     @Inject(method = "reloadSounds", at = @At("RETURN"))
@@ -131,9 +135,9 @@ public abstract class MixinSoundSystem implements SoundSystemDuck {
         instance.forEach(consumer);
     }
 
-    @ModifyReturnValue(method = "isPlaying", at = @At("RETURN"))
-    private boolean modifyIsPlaying(boolean original, SoundInstance sound) {
-        return original || this.rsls$pendingSounds.contains(sound);
+    @WrapMethod(method = "isPlaying")
+    private boolean wrapIsPlaying(SoundInstance sound, Operation<Boolean> original) {
+        return this.rsls$pendingSounds.contains(sound) || original.call(sound);
     }
 
     @WrapMethod(method = "tick()V")
@@ -179,7 +183,13 @@ public abstract class MixinSoundSystem implements SoundSystemDuck {
 
     @Redirect(method = "stopAll", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sound/SoundExecutor;stop()V"))
     private void redirectExecutorStop(SoundExecutor instance) {
-        ((IThreadExecutor<Runnable>) this.taskQueue).invokeCancelTasks();
+        Queue<Runnable> tasks = ((IThreadExecutor<Runnable>) this.taskQueue).getTasks();
+        Runnable task;
+        while ((task = tasks.poll()) != null) {
+            if (task instanceof CancellableSoundTask cancellable) {
+                cancellable.rsls$cancel();
+            }
+        }
     }
 
     @Redirect(method = "stopAll", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/sound/SoundExecutor;restart()V"))
